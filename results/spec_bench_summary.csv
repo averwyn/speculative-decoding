@@ -1,0 +1,5 @@
+mode,draft,target,k,n,tokens_per_s_mean,elapsed_mean,accept_rate_mean,avg_accept_per_verify_mean,target_calls_total_mean,draft_calls_total_mean,tokens_per_s_std,elapsed_std,accept_rate_std,avg_accept_per_verify_std,target_calls_total_std,draft_calls_total_std
+baseline_generate,,gpt2-medium,,3,45.038195577913996,2.8423178990681968,,,,,0.45081691799012164,0.02854746902065374,,,,
+spec_greedy,distilgpt2,gpt2-medium,4,3,54.15224670211376,2.363993008931478,0.7578125,3.03125,64,160,0.59469934972225,0.026118759155950244,0,0,0,0
+spec_greedy,distilgpt2,gpt2-medium,8,3,62.26620137329929,2.056089719136556,0.6294117647058823,4.863636363636363,44,192,0.864721447827925,0.028791754140408344,0,0,0,0
+spec_greedy,distilgpt2,gpt2-medium,16,3,57.852828767327765,2.220058043797811,0.4708333333333333,7.533333333333333,31,256,3.3160913772552387,0.1317064652978647,0,0,0,0

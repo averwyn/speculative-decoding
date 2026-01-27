@@ -3,21 +3,23 @@ import argparse
 import torch
 from transformers import AutoTokenizer, AutoModelForCausalLM
 
+try:
+    from transformers.cache_utils import DynamicCache
+    _HAS_DYNAMIC_CACHE = True
+except Exception:
+    DynamicCache = None
+    _HAS_DYNAMIC_CACHE = False
 
-def _truncate_past(past_key_values, new_len: int):
-    """Truncate KV cache to sequence length new_len (GPT-like legacy cache)."""
-    if past_key_values is None:
-        return None
-    new_past = []
-    for layer in past_key_values:
-        k, v = layer[0], layer[1]  # GPT-like: (k, v)
-        k = k[:, :, :new_len, :].contiguous()
-        v = v[:, :, :new_len, :].contiguous()
-        if len(layer) == 2:
-            new_past.append((k, v))
-        else:
-            new_past.append((k, v, *layer[2:]))
-    return tuple(new_past)
+
+def _to_cache(past_key_values):
+    if _HAS_DYNAMIC_CACHE and past_key_values is not None and not isinstance(past_key_values, DynamicCache):
+        return DynamicCache.from_legacy_cache(past_key_values)
+    return past_key_values
+
+
+def _rebuild_cache(model, input_ids: torch.Tensor):
+    out = model(input_ids=input_ids, use_cache=True)
+    return _to_cache(out.past_key_values), out.logits
 
 
 @torch.inference_mode()
@@ -60,7 +62,7 @@ def speculative_greedy_generate(
     t_out = target(input_ids=input_ids, use_cache=True)
     stats["target_prefill"] += 1
 
-    d_past, t_past = d_out.past_key_values, t_out.past_key_values
+    d_past, t_past = _to_cache(d_out.past_key_values), _to_cache(t_out.past_key_values)
 
     next_token = t_out.logits[:, -1, :].argmax(dim=-1, keepdim=True)
 
@@ -73,7 +75,7 @@ def speculative_greedy_generate(
         for _ in range(k):
             d_step = draft(input_ids=cur, past_key_values=d_past, use_cache=True)
             stats["draft_step"] += 1
-            d_past = d_step.past_key_values
+            d_past = _to_cache(d_step.past_key_values)
             cur = d_step.logits[:, -1, :].argmax(dim=-1, keepdim=True)
             proposed.append(cur)
             if len(generated) + len(proposed) >= max_new_tokens:
@@ -88,7 +90,7 @@ def speculative_greedy_generate(
         stats["blocks_verified"] += 1
 
         t_logits = t_block.logits
-        t_past_after_block = t_block.past_key_values
+        t_past_after_block = _to_cache(t_block.past_key_values)
 
         accept = 0
         for i in range(m):
@@ -112,11 +114,11 @@ def speculative_greedy_generate(
 
             t_step = target(input_ids=extra, past_key_values=t_past, use_cache=True)
             stats["target_step"] += 1
-            t_past = t_step.past_key_values
+            t_past = _to_cache(t_step.past_key_values)
 
             d_step = draft(input_ids=extra, past_key_values=d_past, use_cache=True)
             stats["draft_step"] += 1
-            d_past = d_step.past_key_values
+            d_past = _to_cache(d_step.past_key_values)
 
             generated.append(extra.item())
             total_len += 1
@@ -128,23 +130,19 @@ def speculative_greedy_generate(
                 generated.extend(prop_ids[0, :accept].tolist())
                 total_len += accept
 
-            t_past = _truncate_past(t_past_after_block, total_len)
-            d_past = _truncate_past(d_past, total_len)
-
             chosen = t_logits[:, accept, :].argmax(dim=-1, keepdim=True)
-
-            t_step = target(input_ids=chosen, past_key_values=t_past, use_cache=True)
-            stats["target_step"] += 1
-            t_past = t_step.past_key_values
-
-            d_step = draft(input_ids=chosen, past_key_values=d_past, use_cache=True)
-            stats["draft_step"] += 1
-            d_past = d_step.past_key_values
-
             generated.append(chosen.item())
             total_len += 1
 
-            next_token = t_step.logits[:, -1, :].argmax(dim=-1, keepdim=True)
+            full_ids = torch.cat(
+                [input_ids, torch.tensor([generated], device=device, dtype=input_ids.dtype)],
+                dim=1,
+            )
+            d_past, _ = _rebuild_cache(draft, full_ids)
+            t_past, t_logits_full = _rebuild_cache(target, full_ids)
+            stats["draft_step"] += 1
+            stats["target_step"] += 1
+            next_token = t_logits_full[:, -1, :].argmax(dim=-1, keepdim=True)
 
         if len(generated) >= max_new_tokens:
             break

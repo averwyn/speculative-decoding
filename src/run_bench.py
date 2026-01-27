@@ -20,7 +20,12 @@ def baseline_generate(model_name: str, prompt: str, max_new_tokens: int, device:
     if device == "cuda":
         torch.cuda.synchronize()
     t0 = time.time()
-    out = model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False)
+    out = model.generate(
+        **inputs,
+        max_new_tokens=max_new_tokens,
+        do_sample=False,
+        pad_token_id=tok.eos_token_id,
+    )
     if device == "cuda":
         torch.cuda.synchronize()
     t1 = time.time()
