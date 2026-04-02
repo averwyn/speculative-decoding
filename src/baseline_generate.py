@@ -2,19 +2,23 @@ import time
 import torch
 from transformers import AutoTokenizer, AutoModelForCausalLM
 
+DEFAULT_LOCAL_CACHE_DIR = r"D:\hf_cache"
+
 
 @torch.inference_mode()
 def main():
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    model_name = "gpt2-medium"
+    model_name = "HuggingFaceTB/SmolLM2-1.7B"
     prompt = "Explain speculative decoding in simple terms:"
     max_new_tokens = 128
 
-    tok = AutoTokenizer.from_pretrained(model_name)
+    common_kwargs = {"cache_dir": DEFAULT_LOCAL_CACHE_DIR, "local_files_only": True}
+
+    tok = AutoTokenizer.from_pretrained(model_name, **common_kwargs)
     if tok.pad_token is None:
         tok.pad_token = tok.eos_token
 
-    model = AutoModelForCausalLM.from_pretrained(model_name).to(device).eval()
+    model = AutoModelForCausalLM.from_pretrained(model_name, **common_kwargs).to(device).eval()
     inputs = tok(prompt, return_tensors="pt").to(device)
 
     if device == "cuda":
