@@ -1,29 +1,29 @@
 # speculative-decoding-linux
 
-This repository is the Linux / WSL branch of the speculative decoding experiments.
+这是 speculative decoding 实验的 Linux / WSL 专用仓库。
 
-It is intentionally separated from the original Windows repository so the Linux environment, scripts, and benchmark results can evolve independently.
+它与原来的 Windows 仓库分离维护，用来单独保存 Linux 环境下的代码、运行方式和实验结果，避免互相覆盖。
 
-## Scope
+## 仓库范围
 
-This repository keeps:
+这个仓库保留：
 
-- the experiment code used on Linux / WSL
-- Linux-compatible runtime defaults
-- Linux benchmark results for the Pythia model family
-- a minimal smoke-test result for verifying the Linux environment
+- Linux / WSL 下使用的实验代码
+- Linux 兼容的运行配置
+- Pythia 系列在 Linux 下跑出的 benchmark 结果
+- 一个最小 smoke test 结果，用来验证 Linux 环境可正常运行
 
-This repository does not try to preserve the original Windows-only result layout.
+这个仓库不再保留原来的 Windows 结果布局，也不再混放 Qwen / GPT-2 的历史结果。
 
-## Environment
+## 环境要求
 
-Recommended environment:
+推荐环境：
 
-- Ubuntu on WSL or native Linux
-- Python 3.10+
-- NVIDIA GPU with CUDA available in PyTorch
+- WSL 下的 Ubuntu，或原生 Linux
+- Python 3.10 及以上
+- 可被 PyTorch 正常识别的 NVIDIA GPU
 
-Create the environment and install dependencies:
+创建虚拟环境并安装依赖：
 
 ```bash
 python3 -m venv .venv
@@ -31,7 +31,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Check CUDA from the virtual environment:
+在虚拟环境中检查 CUDA：
 
 ```bash
 python - <<'PY'
@@ -43,9 +43,9 @@ if torch.cuda.is_available():
 PY
 ```
 
-## Hugging Face Cache
+## Hugging Face 缓存
 
-If models are already cached locally, reuse the cache and stay offline:
+如果模型已经缓存到本地，建议直接离线复用：
 
 ```bash
 export HF_HOME=$HOME/.cache/huggingface
@@ -59,13 +59,13 @@ python run_bench.py \
   --out_dir results/Pythia/pythia_31m_1.4b_linux
 ```
 
-If you are reusing a Windows cache from WSL, a typical source path is:
+如果你是在 WSL 中复用 Windows 缓存，常见路径是：
 
 ```bash
 /mnt/d/hf_cache/hub
 ```
 
-## Supported Pythia Presets
+## 支持的 Pythia 预设
 
 - `pythia_14m_1.4b`
 - `pythia_31m_1.4b`
@@ -73,11 +73,11 @@ If you are reusing a Windows cache from WSL, a typical source path is:
 - `pythia_160m_1.4b`
 - `pythia_410m_1.4b`
 
-Each preset uses `EleutherAI/pythia-1.4b` as the target model.
+这些预设统一使用 `EleutherAI/pythia-1.4b` 作为目标模型。
 
-## Run Commands
+## 运行方式
 
-Run a full benchmark for one model pair:
+运行单组完整 benchmark：
 
 ```bash
 python run_bench.py \
@@ -90,7 +90,7 @@ python run_bench.py \
   --out_dir results/Pythia/pythia_14m_1.4b_linux
 ```
 
-Run a minimal Linux smoke test:
+运行最小 Linux smoke test：
 
 ```bash
 python run_bench.py \
@@ -106,9 +106,9 @@ python run_bench.py \
   --out_dir results/smoke_pythia_linux
 ```
 
-## Result Layout
+## 当前保留的结果目录
 
-Linux result directories currently kept in this repository:
+这个仓库目前只保留以下 Linux 结果：
 
 - `results/Pythia/pythia_14m_1.4b_linux`
 - `results/Pythia/pythia_31m_1.4b_linux`
@@ -116,22 +116,22 @@ Linux result directories currently kept in this repository:
 - `results/Pythia/pythia_160m_1.4b_linux`
 - `results/smoke_pythia_linux`
 
-Each benchmark directory contains:
+每个 benchmark 目录中包含：
 
-- `bench_raw.csv`: one row per run
-- `bench_summary.csv`: aggregated mean/std by configuration
+- `bench_raw.csv`：逐次运行的原始结果
+- `bench_summary.csv`：按配置聚合后的均值与标准差
 
-## Current Linux Observation
+## 当前 Linux 观察
 
-From the Linux runs kept here:
+根据目前保留的 Linux 结果：
 
-- `pythia-31m -> pythia-1.4b` is the best overall draft-target pair among the tested small drafts
-- `pythia-70m` does not improve over `31m`, which suggests the extra draft cost is not offset by better acceptance
-- `pythia-14m / 31m / 70m` have very similar draft single-step decode latency on this machine
-- `greedy` remains the strongest strategy in these experiments
+- `pythia-31m -> pythia-1.4b` 是当前几组小草稿模型里整体最优的配对
+- `pythia-70m` 没有继续优于 `31m`，说明更大的 draft 成本没有换来足够高的接受率收益
+- `pythia-14m / 31m / 70m` 在当前机器上的 draft 单步 decode latency 非常接近
+- `greedy` 仍然是表现最稳定的策略
 
-## Notes
+## 说明
 
-- The code measures `draft_decode_step_time` and `target_decode_step_time` separately before the main benchmark loop for each prompt.
-- Small draft models can fall into a latency plateau on GPU, so parameter count does not translate linearly into single-step speed.
-- If you want stable comparisons, avoid running multiple long benchmarks at the same time on the same GPU.
+- 代码会在每个 prompt 开始前单独测量 `draft_decode_step_time` 和 `target_decode_step_time`
+- 小模型在 GPU 上容易落入“单步延迟平台区”，因此参数量不会线性映射为单步速度差异
+- 如果要比较不同模型的稳定结果，不建议在同一张 GPU 上并行跑多组长 benchmark
