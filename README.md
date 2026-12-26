@@ -1,4 +1,4 @@
-# feasibleDraft
+# speculative-decoding
 
 本文围绕单层异构 speculative decoding 展开实验。当前代码同时支持三类实验设计：
 
