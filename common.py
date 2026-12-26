@@ -1,5 +1,5 @@
-import os
 import csv
+import os
 from dataclasses import dataclass
 from typing import List, Optional
 
@@ -148,8 +148,17 @@ def resolve_cache_dir(requested_cache_dir: Optional[str] = None) -> Optional[str
         hub_dir = os.path.join(hf_home, "hub")
         return hub_dir if os.path.isdir(hub_dir) else hf_home
 
-    if os.path.isdir(DEFAULT_LOCAL_CACHE_DIR):
+    hf_hub_cache = os.environ.get("HUGGINGFACE_HUB_CACHE")
+    if hf_hub_cache and os.path.isdir(hf_hub_cache):
+        return hf_hub_cache
+
+    if os.name == "nt" and os.path.isdir(DEFAULT_LOCAL_CACHE_DIR):
         return DEFAULT_LOCAL_CACHE_DIR
+
+    default_home = os.path.join(os.path.expanduser("~"), ".cache", "huggingface")
+    for candidate in (os.path.join(default_home, "hub"), default_home):
+        if os.path.isdir(candidate):
+            return candidate
 
     return None
 

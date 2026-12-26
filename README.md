@@ -6,7 +6,56 @@
 - GPT-2 系列实验：`distilgpt2 -> gpt2`、`gpt2 -> gpt2-medium`
 - Pythia 系列实验：以 `EleutherAI/pythia-1.4b` 为目标模型，逐步比较不同规模草稿模型
 
-代码默认以 Qwen 配对作为默认预设，但现在已经支持通过模型对预设快速切换，不需要每次手动填写 `--draft` 和 `--target`。
+Windows、Linux 和 WSL 共用一套代码。用 `--model_pair` 切换模型对，默认使用 Qwen。两端的历史实验保留在 [results](results/) 中，Linux 目录以 `_linux` 结尾。
+
+## 安装与快速验证
+
+建议使用 Python 3.10 或更高版本。在仓库根目录选择对应平台的命令。如果 Windows 和 WSL 共享工作目录，请分别创建虚拟环境。
+
+**Windows · PowerShell**
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+**Linux / WSL · Bash**
+
+```bash
+python3 -m venv .venv-linux
+source .venv-linux/bin/activate
+python -m pip install -r requirements.txt
+```
+
+两个平台都可以先用下面的命令检查 PyTorch 和 CUDA。没有可用的 CUDA 设备时，程序使用 CPU。若要复现 GPU 测速，请先确认 PyTorch 能识别显卡。
+
+```shell
+python -c "import torch; print(torch.__version__, torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CPU')"
+```
+
+### 模型缓存与离线运行
+
+首次下载模型时，省略 `--local_files_only`。下面的离线示例要求草稿模型、目标模型和目标分词器已经缓存在本机。
+
+1. `--cache_dir` 优先级最高。WSL 可用 `--cache_dir /mnt/d/hf_cache/hub` 直接读取 Windows 的缓存。
+2. 未指定目录时，先检查 `HF_HOME`（优先使用已有的 `hub` 子目录），再检查 `HUGGINGFACE_HUB_CACHE` 指向的已有目录。
+3. Windows 优先使用已有的 `D:\hf_cache`。两个平台随后都会依次查找 `~/.cache/huggingface/hub` 和 `~/.cache/huggingface`，找不到时由模型库选择默认目录。
+
+### 最小测试
+
+下列命令各运行一次 Hugging Face 基线、手写基线和推测解码，每次生成一个 token。用单独的 `--out_dir` 保存每次运行，避免重写同名的 `bench_raw.csv` 和 `bench_summary.csv`。
+
+```powershell
+python run_bench.py --model_pair pythia_14m_1.4b --prompt "Explain speculative decoding briefly." --strategies greedy --ks 1 --warmup 0 --repeats 1 --max_new_tokens 1 --local_files_only --out_dir runs/windows/smoke
+```
+
+```bash
+python run_bench.py --model_pair pythia_14m_1.4b \
+  --prompt "Explain speculative decoding briefly." \
+  --strategies greedy --ks 1 --warmup 0 --repeats 1 --max_new_tokens 1 \
+  --local_files_only --out_dir runs/linux/smoke
+```
 
 ## 可用模型对预设
 
@@ -21,16 +70,15 @@
 
 ## Qwen 系列配对示例
 
-
 ```powershell
-python run_bench.py --model_pair qwen_main --prompt_preset analysis --warmup 1 --repeats 3 --out_dir results/qwen_main
+python run_bench.py --model_pair qwen_main --prompt_preset analysis --warmup 1 --repeats 3 --out_dir runs/qwen_main
 ```
 
 ## GPT-2 系列配对示例
 
 ```powershell
-python run_bench.py --model_pair distilgpt2_gpt2 --prompt_preset analysis --warmup 1 --repeats 3 --out_dir results/distilgpt2_gpt2
-python run_bench.py --model_pair gpt2_gpt2_medium --prompt_preset analysis --warmup 1 --repeats 3 --out_dir results/gpt2_gpt2_medium
+python run_bench.py --model_pair distilgpt2_gpt2 --prompt_preset analysis --warmup 1 --repeats 3 --out_dir runs/distilgpt2_gpt2
+python run_bench.py --model_pair gpt2_gpt2_medium --prompt_preset analysis --warmup 1 --repeats 3 --out_dir runs/gpt2_gpt2_medium
 ```
 
 显式展示草稿模型与目标模型的写法如下：
@@ -42,15 +90,43 @@ python run_bench.py --draft gpt2 --target gpt2-medium
 
 ## Pythia 系列配对示例
 
+**Linux / WSL** 的完整测试示例使用四条分析提示词。若缓存位于其他位置，请替换 `--cache_dir`。
+
+```bash
+python run_bench.py --model_pair pythia_31m_1.4b \
+  --prompt_preset analysis --warmup 1 --repeats 3 \
+  --cache_dir "$HOME/.cache/huggingface/hub" --local_files_only \
+  --out_dir runs/linux/pythia_31m_1.4b
+```
+
+**Windows** 的完整测试示例使用 `D:\hf_cache`。
+
 ```powershell
-python run_bench.py --model_pair pythia_410m_1.4b --prompt_preset analysis --warmup 1 --repeats 3 --cache_dir D:\hf_cache --local_files_only --out_dir results/pythia_410m_1.4b
-python run_bench.py --model_pair pythia_160m_1.4b --prompt_preset analysis --warmup 1 --repeats 3 --cache_dir D:\hf_cache --local_files_only --out_dir results/pythia_160m_1.4b
-python run_bench.py --model_pair pythia_70m_1.4b --prompt_preset analysis --warmup 1 --repeats 3 --cache_dir D:\hf_cache --local_files_only --out_dir results/pythia_70m_1.4b
-python run_bench.py --model_pair pythia_31m_1.4b --prompt_preset analysis --warmup 1 --repeats 3 --cache_dir D:\hf_cache --local_files_only --out_dir results/pythia_31m_1.4b
-python run_bench.py --model_pair pythia_14m_1.4b --prompt_preset analysis --warmup 1 --repeats 3 --cache_dir D:\hf_cache --local_files_only --out_dir results/pythia_14m_1.4b
+python run_bench.py --model_pair pythia_410m_1.4b --prompt_preset analysis --warmup 1 --repeats 3 --cache_dir D:\hf_cache --local_files_only --out_dir runs/windows/pythia_410m_1.4b
+python run_bench.py --model_pair pythia_160m_1.4b --prompt_preset analysis --warmup 1 --repeats 3 --cache_dir D:\hf_cache --local_files_only --out_dir runs/windows/pythia_160m_1.4b
+python run_bench.py --model_pair pythia_70m_1.4b --prompt_preset analysis --warmup 1 --repeats 3 --cache_dir D:\hf_cache --local_files_only --out_dir runs/windows/pythia_70m_1.4b
+python run_bench.py --model_pair pythia_31m_1.4b --prompt_preset analysis --warmup 1 --repeats 3 --cache_dir D:\hf_cache --local_files_only --out_dir runs/windows/pythia_31m_1.4b
+python run_bench.py --model_pair pythia_14m_1.4b --prompt_preset analysis --warmup 1 --repeats 3 --cache_dir D:\hf_cache --local_files_only --out_dir runs/windows/pythia_14m_1.4b
 ```
 
 ## Pythia 阶段性结果
+
+四组模型在两个平台上的结果均按 `manual + greedy + ALL` 汇总。各组覆盖 4 条提示词，每条重复 3 次。表中的最佳吞吐量取各候选长度 k 的平均吞吐量最大值。两批实验分别记录，不能仅凭绝对吞吐量判断操作系统对性能的影响。
+
+### Linux / WSL
+
+| 草稿模型 → 目标模型 | 基线 (tokens/s) | 最佳推测解码 (tokens/s) | 最佳 k | 草稿单步耗时 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| [14m → 1.4b](results/Pythia/pythia_14m_1.4b_linux/bench_summary.csv) | 53.18 | 41.39 | 6 | 5.74 |
+| [31m → 1.4b](results/Pythia/pythia_31m_1.4b_linux/bench_summary.csv) | 55.47 | 48.39 | 4 | 6.14 |
+| [70m → 1.4b](results/Pythia/pythia_70m_1.4b_linux/bench_summary.csv) | 57.17 | 46.79 | 4 | 5.82 |
+| [160m → 1.4b](results/Pythia/pythia_160m_1.4b_linux/bench_summary.csv) | 52.76 | 38.53 | 6 | 10.95 |
+
+四组的最佳推测解码配置都使用 `greedy`。其中 31m 的吞吐量最高，仍低于同组基线。14m、31m 和 70m 的草稿单步耗时接近，160m 的耗时明显更长。程序会在每条提示词开始前分别测量草稿和目标模型的单步耗时。复测时建议在同一张 GPU 上逐组运行。
+
+[Linux 最小测试](results/smoke_pythia_linux/) 只用于验证运行流程，不计入上表。
+
+### Windows
 
 目前已经完成 4 组 Pythia 配对实验，目标模型固定为 `EleutherAI/pythia-1.4b`，草稿模型分别为 `14m`、`31m`、`70m`、`160m`。
 
@@ -65,10 +141,10 @@ python run_bench.py --model_pair pythia_14m_1.4b --prompt_preset analysis --warm
 
 | pair | baseline tokens/s | best speculative tokens/s | best speculative setting |
 | --- | ---: | ---: | --- |
-| `pythia-14m -> pythia-1.4b` | `35.24` | `28.67` | `greedy, k=4` |
-| `pythia-31m -> pythia-1.4b` | `33.99` | `31.66` | `greedy, k=6` |
-| `pythia-70m -> pythia-1.4b` | `35.28` | `29.94` | `greedy, k=6` |
-| `pythia-160m -> pythia-1.4b` | `34.81` | `26.44` | `greedy, k=4` |
+| [`pythia-14m -> pythia-1.4b`](results/Pythia/pythia_14m_1.4b/bench_summary.csv) | `35.24` | `28.67` | `greedy, k=4` |
+| [`pythia-31m -> pythia-1.4b`](results/Pythia/pythia_31m_1.4b/bench_summary.csv) | `33.99` | `31.66` | `greedy, k=6` |
+| [`pythia-70m -> pythia-1.4b`](results/Pythia/pythia_70m_1.4b/bench_summary.csv) | `35.28` | `29.94` | `greedy, k=6` |
+| [`pythia-160m -> pythia-1.4b`](results/Pythia/pythia_160m_1.4b/bench_summary.csv) | `34.81` | `26.44` | `greedy, k=4` |
 
 补充说明：
 
@@ -129,17 +205,14 @@ python run_bench.py --model_pair pythia_14m_1.4b --prompt_preset analysis --warm
 - Gpt2 系列共享 GPT-2 tokenizer
 - Pythia 系列共享同族 tokenizer
 
-正式 benchmark 默认会遍历：
+使用 `--prompt_preset analysis` 时，完整 benchmark 的配置如下。
 
 - 解码策略：`greedy`、`top_k`、`top_p`
 - 候选长度：`k = 1,2,4,6,8`
-- prompt 集：`analysis`
+- prompt 集：`analysis`（未指定预设或文件时只使用 `--prompt` 的单条输入）
 - baseline 实现：`hf`、`manual`
 
-输出文件为：
-
-- 原始结果：`results/.../bench_raw.csv`
-- 汇总结果：`results/.../bench_summary.csv`
+输出文件保存在 `--out_dir` 指定的目录中，默认为 `results/`。
 
 两类结果文件的区别：
 
@@ -294,20 +367,20 @@ python run_bench.py --model_pair pythia_14m_1.4b --prompt_preset analysis --warm
 
 ## 推荐运行方式
 
-如果想复现实验，推荐显式使用当前 torch 环境。下面给出一个 GPT-2 示例和两个 Pythia 示例：
+激活虚拟环境后，以下命令在 Windows、Linux 和 WSL 上通用。它们使用本地模型缓存。仅在测试 8bit 或 4bit 量化时需要额外安装 `bitsandbytes` 并使用 CUDA。
 
 ```powershell
-D:\MiniConda\envs\torch\python.exe run_bench.py --model_pair distilgpt2_gpt2 --prompt_preset analysis --warmup 1 --repeats 3 --cache_dir D:\hf_cache --local_files_only --out_dir results/distilgpt2_gpt2
-D:\MiniConda\envs\torch\python.exe run_bench.py --model_pair pythia_31m_1.4b --prompt_preset analysis --warmup 1 --repeats 3 --cache_dir D:\hf_cache --local_files_only --out_dir results/pythia_31m_1.4b
-D:\MiniConda\envs\torch\python.exe run_bench.py --model_pair pythia_31m_1.4b --draft_quantization 8bit --prompt_preset analysis --warmup 1 --repeats 3 --cache_dir D:\hf_cache --local_files_only --out_dir results/pythia_31m_1.4b_8bit
-D:\MiniConda\envs\torch\python.exe run_bench.py --model_pair pythia_14m_1.4b --prompt "Explain speculative decoding in simple terms." --strategies greedy --ks 4 --warmup 1 --repeats 1 --max_new_tokens 32 --cache_dir D:\hf_cache --local_files_only --out_dir results/smoke_strict_pythia_14m_1.4b
+python run_bench.py --model_pair distilgpt2_gpt2 --prompt_preset analysis --warmup 1 --repeats 3 --local_files_only --out_dir runs/distilgpt2_gpt2
+python run_bench.py --model_pair pythia_31m_1.4b --prompt_preset analysis --warmup 1 --repeats 3 --local_files_only --out_dir runs/pythia_31m_1.4b
+python run_bench.py --model_pair pythia_31m_1.4b --draft_quantization 8bit --prompt_preset analysis --warmup 1 --repeats 3 --local_files_only --out_dir runs/pythia_31m_1.4b_8bit
+python run_bench.py --model_pair pythia_14m_1.4b --prompt "Explain speculative decoding in simple terms." --strategies greedy --ks 4 --warmup 1 --repeats 1 --max_new_tokens 32 --local_files_only --out_dir runs/smoke_strict_pythia_14m_1.4b
 ```
 
 如果只想快速检查 baseline 差异，也可以单独运行：
 
 ```powershell
-D:\MiniConda\envs\torch\python.exe baseline_generate.py --model_pair distilgpt2_gpt2 --impl hf
-D:\MiniConda\envs\torch\python.exe baseline_generate.py --model_pair distilgpt2_gpt2 --impl manual
+python baseline_generate.py --model_pair distilgpt2_gpt2 --impl hf
+python baseline_generate.py --model_pair distilgpt2_gpt2 --impl manual
 ```
 
 ## 论文表述
